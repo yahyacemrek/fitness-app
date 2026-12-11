@@ -6,6 +6,7 @@ import { Page, Bar } from '../components/ui';
 import Icon from '../components/Icon';
 import LineChart from '../components/LineChart';
 import { COLORS } from '../chart';
+import { goalEta } from '../body';
 import { DAYS, today, dayKeyOf, formatDate, formatShort, parseISODate, toISODate, addDays, num, fmt, signed } from '../utils';
 
 const RING = 2 * Math.PI * 52;
@@ -20,7 +21,8 @@ export default function Dashboard() {
   const date = today();
   const plan = data.program[dayKeyOf(date)];
   const goal = goalFor(data.calorieGoals, date);
-  const { eaten } = dayNutrition(data, date);
+  const { eaten, water } = dayNutrition(data, date);
+  const waterGoal = Math.max(1, Math.round(num(data.settings?.waterGoal)) || 8);
 
   // Bu hafta (Pazartesi–Pazar). Yapılan gün: o gün antrenman kaydı var (bugüne kadar)
   const workoutDays = useMemo(() => new Set(data.workouts.map((w) => w.date)), [data.workouts]);
@@ -47,6 +49,8 @@ export default function Dashboard() {
   const last = weights.at(-1);
   const weekAgo = last ? weights.filter((w) => w.date <= addDays(last.date, -7)).at(-1) : null;
   const spark = weights.slice(-30).map((w) => ({ label: formatShort(w.date), kg: num(w.kg) }));
+  const goalKg = num(data.weightGoal?.kg);
+  const eta = goalKg ? goalEta({ weights, goalKg, today: date }) : null;
 
   return (
     <Page
@@ -159,6 +163,15 @@ export default function Dashboard() {
                   <Bar value={eaten[k]} max={num(goal?.[k])} />
                 </div>
               ))}
+              <div className="macro">
+                <div className="row">
+                  <span>Su</span>
+                  <span>
+                    {water} / {waterGoal} bardak
+                  </span>
+                </div>
+                <Bar value={water} max={waterGoal} tone="blue" />
+              </div>
             </div>
           </div>
           {!kcalGoal && (
@@ -171,7 +184,7 @@ export default function Dashboard() {
         <div className="card">
           <div className="card-title">
             <span>Kilo</span>
-            <Link to="/kilo" className="link">Gir</Link>
+            <Link to="/vucut/kilo" className="link">Gir</Link>
           </div>
           {last ? (
             <>
@@ -194,6 +207,14 @@ export default function Dashboard() {
             </>
           ) : (
             <div className="empty">Henüz kilo kaydı yok.</div>
+          )}
+          {goalKg > 0 && (
+            <div className="footnote">
+              Hedef {fmt(goalKg)} kg
+              {eta?.status === 'eta' && ` · tahmini ${formatDate(eta.date, { day: 'numeric', month: 'long' })}`}
+              {eta?.status === 'reached' && ' · ulaşıldı'}
+              {eta?.status === 'away' && ' · şu an uzaklaşıyorsun'}
+            </div>
           )}
         </div>
         </div>

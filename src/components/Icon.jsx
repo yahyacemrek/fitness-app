@@ -18,6 +18,8 @@ const PATHS = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   upload: 'M12 20V9M7 13l5-5 5 5M5 4h14',
   shield: 'M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6zM9 12l2 2 4-4',
+  trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5.5H5.5a2.5 2.5 0 0 0 2.6 4M16 5.5h2.5a2.5 2.5 0 0 1-2.6 4M12 13v4M9 20h6M10 17h4v3h-4z',
+  library: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 5.2l3.8-1 3.2 15.3-3.8 1z',
 };
 
 export default function Icon({ name }) {

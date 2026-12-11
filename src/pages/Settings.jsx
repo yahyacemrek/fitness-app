@@ -2,10 +2,12 @@ import { useRef, useState, useEffect } from 'react';
 import { useStore, defaultData } from '../store';
 import { Page } from '../components/ui';
 import Icon from '../components/Icon';
-import { today, fmt } from '../utils';
+import { today, fmt, num } from '../utils';
+
+const KG_STEPS = [1, 1.25, 2, 2.5, 5];
 
 export default function Settings() {
-  const { data, replaceAll } = useStore();
+  const { data, update, replaceAll } = useStore();
   const fileRef = useRef(null);
 
   const [isPersisted, setIsPersisted] = useState(null);
@@ -91,6 +93,25 @@ export default function Settings() {
           <div className="stat">
             <div className="label">Beslenme günü</div>
             <div className="value">{Object.keys(data.dailyLogs).length}</div>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-title">
+            <span>Antrenman</span>
+          </div>
+          <p className="small muted">Hızlı girişte (set numarasına dokununca açılan şerit) kg kaç kaç artsın?</p>
+          <div className="chips-row mt">
+            {KG_STEPS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={'btn sm' + (num(data.settings?.kgStep) === v ? ' soft' : '')}
+                onClick={() => update((d) => ({ settings: { ...d.settings, kgStep: v } }))}
+              >
+                {fmt(v, 2)} kg
+              </button>
+            ))}
           </div>
         </div>
 

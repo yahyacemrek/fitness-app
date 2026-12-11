@@ -18,6 +18,13 @@ export const parseISODate = (s) => {
 export const formatDate = (s, opts = { day: 'numeric', month: 'long', year: 'numeric' }) =>
   parseISODate(s).toLocaleDateString('tr-TR', opts);
 
+/** Tarihin haftasının Pazartesi'si: weekStart('2026-12-11') → '2026-12-07' */
+export const weekStart = (iso) => {
+  const d = parseISODate(iso);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return toISODate(d);
+};
+
 /** ISO tarihe gün ekler: addDays('2026-12-11', -7) → '2026-12-04' */
 export const addDays = (iso, days) => {
   const d = parseISODate(iso);

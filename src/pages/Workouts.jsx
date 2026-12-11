@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Route, Routes, useNavigate, useSearchParams, Navigate } from 'react-router-dom';
+import { Route, Routes, useNavigate, useSearchParams, useLocation, Navigate } from 'react-router-dom';
 import { useStore } from '../store';
 import WorkoutEditor from '../components/WorkoutEditor';
-import { Page, Segmented, DayPills } from '../components/ui';
+import { Page, Segmented, DayPills, Bar } from '../components/ui';
+import GroupPicker from '../components/GroupPicker';
 import Icon from '../components/Icon';
 import LineChart from '../components/LineChart';
 import { COLORS } from '../chart';
-import { DAYS, uid, formatDate, formatShort, workoutVolume, num, round1, dayKeyOf, dayLabel, today, textKey, fmt, signed, setText, e1rm } from '../utils';
+import { personalRecords, recordSetKeys, groupSets } from '../training';
+import { DAYS, uid, formatDate, formatShort, workoutVolume, num, round1, dayKeyOf, dayLabel, today, textKey, fmt, signed, setText, e1rm, weekStart, addDays } from '../utils';
 
 export default function Workouts() {
   return (
@@ -44,7 +46,7 @@ function LogTab() {
       key={initial ? initial.id : 'new'}
       initial={initial}
       autoLoad={params.get('yukle') === '1'}
-      onSaved={() => navigate('/antrenman/gecmis')}
+      onSaved={(w, records) => navigate('/antrenman/gecmis', { state: { savedId: w.id, records } })}
       onCancel={initial ? () => navigate('/antrenman/gecmis') : undefined}
     />
   );
@@ -56,7 +58,11 @@ const PAGE_SIZE = 20;
 function HistoryTab() {
   const { data, update } = useStore();
   const navigate = useNavigate();
-  const [openId, setOpenId] = useState(null);
+  const { state } = useLocation();
+  // Az önce kaydedilen antrenman açık gelir; kırılan rekorlar üstte gösterilir
+  const [openId, setOpenId] = useState(state?.savedId ?? null);
+  const records = state?.records ?? [];
+  const prMap = useMemo(() => personalRecords(data.workouts), [data.workouts]);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
 
@@ -77,6 +83,27 @@ function HistoryTab() {
       {data.workouts.length > 0 && (
         <input className="limit" type="search" placeholder="Ara: hareket veya antrenman adı" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Ara" />
       )}
+      {records.length > 0 && (
+        <div className="card pr-banner limit">
+          <div className="row between">
+            <div className="row" style={{ gap: 8 }}>
+              <Icon name="trophy" />
+              <b>{records.length > 1 ? 'Yeni rekorlar!' : 'Yeni rekor!'}</b>
+            </div>
+            <button className="icon-btn" onClick={() => navigate('/antrenman/gecmis', { replace: true })} aria-label="Kapat">
+              <Icon name="x" />
+            </button>
+          </div>
+          <div className="stack-sm mt">
+            {records.map((r, i) => (
+              <div key={i} className="small">
+                <b>{r.name}</b>: {r.kind === 'kg' ? `${fmt(r.value)} kg` : `tahmini 1RM ${fmt(r.value)} kg`}{' '}
+                <span className="muted">(önceki {fmt(r.previous)} kg)</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {list.length === 0 && (
         <div className="card">
           <div className="empty">{query ? 'Aramaya uyan antrenman yok.' : 'Henüz antrenman kaydı yok.'}</div>
@@ -87,6 +114,7 @@ function HistoryTab() {
       {list.slice(0, limit).map((w) => {
         const open = openId === w.id;
         const totalSets = w.exercises.reduce((t, e) => t + e.sets.length, 0);
+        const prKeys = recordSetKeys(prMap.get(w.id));
         return (
           <div className="card" key={w.id}>
             <button className="item-btn" onClick={() => setOpenId(open ? null : w.id)} aria-expanded={open}>
@@ -96,6 +124,11 @@ function HistoryTab() {
                   {formatDate(w.date, { weekday: 'short', day: 'numeric', month: 'long' })} · {w.exercises.length} hareket · {totalSets} set
                 </div>
               </div>
+              {prKeys.size > 0 && (
+                <span className="chip pr" aria-label="Rekor var">
+                  <Icon name="trophy" />
+                </span>
+              )}
               <span className="chip green">{fmt(workoutVolume(w), 0)} kg</span>
               <Icon name={open ? 'up' : 'down'} />
             </button>
@@ -105,9 +138,16 @@ function HistoryTab() {
                   <div className="ex-block" key={e.id}>
                     <div className="small" style={{ fontWeight: 600 }}>{e.name}</div>
                     <div className="setlist">
-                      {e.sets.map((s, i) => (
-                        <span className="chip" key={i}>{setText(s)}</span>
-                      ))}
+                      {e.sets.map((s, i) =>
+                        prKeys.has(`${e.id}:${i}`) ? (
+                          <span className="chip pr" key={i} title="Rekor">
+                            <Icon name="trophy" />
+                            {setText(s)}
+                          </span>
+                        ) : (
+                          <span className="chip" key={i}>{setText(s)}</span>
+                        )
+                      )}
                     </div>
                   </div>
                 ))}
@@ -195,6 +235,11 @@ function ProgramTab() {
                       <Icon name="trash" />
                     </button>
                   </div>
+                  {e.name.trim() && (
+                    <div className="ex-meta">
+                      <GroupPicker name={e.name} />
+                    </div>
+                  )}
                   <div className="target">
                     <input
                       inputMode="numeric"
@@ -269,6 +314,8 @@ function ProgressTab() {
     [data.workouts, key]
   );
 
+  const prMap = useMemo(() => personalRecords(data.workouts), [data.workouts]);
+
   if (!names.length) {
     return (
       <div className="card">
@@ -283,6 +330,8 @@ function ProgressTab() {
 
   return (
     <div className="stack">
+      <MuscleGroups />
+
       <select className="limit" value={key} onChange={(e) => setSelected(e.target.value)} aria-label="Hareket">
         {names.map((n) => (
           <option key={n.key} value={n.key}>
@@ -339,7 +388,15 @@ function ProgressTab() {
           {[...points].reverse().map((p) => (
             <div className="item" key={p.id} style={{ display: 'block' }}>
               <div className="row between">
-                <span className="title">{formatDate(p.date, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                <span className="title">
+                  {formatDate(p.date, { day: 'numeric', month: 'long', year: 'numeric' })}
+                  {prMap.get(p.id)?.some((r) => textKey(r.name) === key) && (
+                    <span className="chip pr" style={{ marginLeft: 8 }} title="Rekor">
+                      <Icon name="trophy" />
+                      Rekor
+                    </span>
+                  )}
+                </span>
                 <span className="small muted num">{fmt(p.volume, 0)} kg hacim</span>
               </div>
               <div className="setlist">
@@ -352,6 +409,47 @@ function ProgressTab() {
         </div>
       </div>
       </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Kas grubu başına haftalık set ---------------- */
+function MuscleGroups() {
+  const { data } = useStore();
+  const [weekOffset, setWeekOffset] = useState(0); // 0: bu hafta, -1: geçen hafta
+  const from = addDays(weekStart(today()), weekOffset * 7);
+  const groups = groupSets(data.workouts, data.exerciseGroups, from, addDays(from, 6));
+  const max = Math.max(20, ...groups.map((g) => g.sets));
+
+  return (
+    <div className="card narrow">
+      <div className="card-title">
+        <span>Kas grubu başına set</span>
+        <div className="segmented sm">
+          <button type="button" className={weekOffset === 0 ? 'active' : undefined} onClick={() => setWeekOffset(0)}>
+            Bu hafta
+          </button>
+          <button type="button" className={weekOffset === -1 ? 'active' : undefined} onClick={() => setWeekOffset(-1)}>
+            Geçen hafta
+          </button>
+        </div>
+      </div>
+      {groups.length === 0 ? (
+        <div className="empty">{weekOffset === 0 ? 'Bu hafta henüz set yok.' : 'Geçen hafta set yok.'}</div>
+      ) : (
+        <div className="hbars">
+          {groups.map((g) => (
+            <div className="hbar" key={g.group}>
+              <span>{g.label}</span>
+              <Bar value={g.sets} max={max} />
+              <span className="n">{g.sets}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="footnote">
+        Yaygın öneri: kas grubu başına haftada 10–20 set. Grup addan tahmin edilir; yanlışsa Program'da ya da kayıt ekranında hareketin altındaki etiketten düzelt.
       </div>
     </div>
   );

@@ -57,11 +57,12 @@ export function DayPills({ value, onChange, has, sub }) {
   );
 }
 
-/** İnce ilerleme çubuğu; hedef aşılınca turuncu */
-export function Bar({ value, max }) {
+/** İnce ilerleme çubuğu; hedef aşılınca turuncu. tone="blue": su gibi aşılması sorun olmayanlar */
+export function Bar({ value, max, tone }) {
   const pct = max ? Math.min(100, (value / max) * 100) : 0;
+  const cls = tone ? ' ' + tone : max && value > max ? ' over' : '';
   return (
-    <div className={'bar' + (max && value > max ? ' over' : '')}>
+    <div className={'bar' + cls}>
       <i style={{ width: `${pct}%` }} />
     </div>
   );

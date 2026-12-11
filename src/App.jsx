@@ -4,14 +4,14 @@ import Icon from './components/Icon';
 import Dashboard from './pages/Dashboard';
 import Workouts from './pages/Workouts';
 import Nutrition from './pages/Nutrition';
-import Weight from './pages/Weight';
+import Body from './pages/Body';
 import Settings from './pages/Settings';
 
 const tabs = [
   { to: '/', label: 'Bugün', icon: 'home', end: true },
   { to: '/antrenman', label: 'Antrenman', icon: 'dumbbell' },
   { to: '/beslenme', label: 'Beslenme', icon: 'food' },
-  { to: '/kilo', label: 'Kilo', icon: 'scale' },
+  { to: '/vucut', label: 'Vücut', icon: 'scale' },
 ];
 
 /** Sayfa değişince en üste dön (telefonda önceki sayfanın kaydırması kalmasın) */
@@ -28,10 +28,11 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/antrenman/*" element={<Workouts />} />
-        {/* Eski adres: kilo artık kendi sekmesinde */}
-        <Route path="/beslenme/kilo" element={<Navigate to="/kilo" replace />} />
+        {/* Eski adresler: kilo artık Vücut sekmesinde */}
+        <Route path="/beslenme/kilo" element={<Navigate to="/vucut/kilo" replace />} />
+        <Route path="/kilo" element={<Navigate to="/vucut/kilo" replace />} />
         <Route path="/beslenme/*" element={<Nutrition />} />
-        <Route path="/kilo" element={<Weight />} />
+        <Route path="/vucut/*" element={<Body />} />
         <Route path="/ayarlar" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

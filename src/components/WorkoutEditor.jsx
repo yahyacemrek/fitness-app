@@ -1,9 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import Icon from './Icon';
+import GroupPicker from './GroupPicker';
+import { personalRecords, stepValue, toInput } from '../training';
 import { uid, today, dayKeyOf, dayLabel, num, formatDate, textKey, setText, hasRir } from '../utils';
 
 const DRAFT_KEY = 'fittakip-taslak';
+const RIR_CHOICES = [0, 1, 2, 3, 4, 5];
 const emptySet = (kg = '', reps = '') => ({ kg, reps, rir: '' });
 
 const readDraft = () => {
@@ -73,6 +76,9 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
   const [note, setNote] = useState(start.note);
   const [exercises, setExercises] = useState(start.exercises);
   const [focusId, setFocusId] = useState(null);
+  // Hızlı giriş şeridi açık olan set: { exId, i }
+  const [active, setActive] = useState(null);
+  const kgStep = num(data.settings?.kgStep) || 2.5;
 
   const dayKey = dayKeyOf(date);
   const planDay = data.program[dayKey];
@@ -129,14 +135,38 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
       return copy;
     });
 
-  const addSet = (id) =>
+  // Yeni set öncekinin kg ve tekrarıyla gelir ve hızlı giriş şeridi onda açılır
+  const addSet = (id) => {
+    const ex = exercises.find((e) => e.id === id);
     setEx(id, (e) => {
       const last = e.sets.at(-1);
       return { ...e, sets: [...e.sets, emptySet(last?.kg ?? '', last?.reps ?? '')] };
     });
+    if (ex) setActive({ exId: id, i: ex.sets.length });
+  };
   const updateSet = (id, i, field, value) =>
     setEx(id, (e) => ({ ...e, sets: e.sets.map((s, k) => (k === i ? { ...s, [field]: value } : s)) }));
-  const removeSet = (id, i) => setEx(id, (e) => ({ ...e, sets: e.sets.filter((_, k) => k !== i) }));
+  const removeSet = (id, i) => {
+    setEx(id, (e) => ({ ...e, sets: e.sets.filter((_, k) => k !== i) }));
+    if (active?.exId === id) setActive(null);
+  };
+
+  // Hızlı giriş: kutu boşsa bir önceki setten, o da yoksa önceki seanstan / program hedefinden başlar
+  const step = (ex, i, field, delta) => {
+    const prevSet = ex.sets[i - 1];
+    const lastSession = ex.name.trim() ? lastSetsFor(others, ex.name, date) : null;
+    const fallback =
+      field === 'kg'
+        ? prevSet?.kg || lastSession?.sets[i]?.kg || lastSession?.sets.at(-1)?.kg || 0
+        : prevSet?.reps || repsFromTarget(ex.target) || lastSession?.sets[i]?.reps || 0;
+    updateSet(ex.id, i, field, stepValue(ex.sets[i][field], delta, fallback));
+  };
+  // RIR seçimi; aynı değere tekrar dokununca temizlenir
+  const setRir = (id, i, n) =>
+    setEx(id, (e) => ({
+      ...e,
+      sets: e.sets.map((s, k) => (k === i ? { ...s, rir: hasRir(s) && num(s.rir) === n ? '' : String(n) } : s)),
+    }));
 
   const discard = () => {
     if (!confirm('Girdiğin hareketler silinsin mi?')) return;
@@ -161,11 +191,12 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
       return;
     }
     const workout = { id: initial?.id ?? uid(), date, title: title.trim(), note: note.trim(), exercises: cleaned };
-    update((d) => ({
-      workouts: initial?.id ? d.workouts.map((w) => (w.id === initial.id ? workout : w)) : [...d.workouts, workout],
-    }));
+    const withThis = (list) => (initial?.id ? list.map((w) => (w.id === initial.id ? workout : w)) : [...list, workout]);
+    update((d) => ({ workouts: withThis(d.workouts) }));
     if (!initial) localStorage.removeItem(DRAFT_KEY);
-    onSaved?.(workout);
+    // Bu antrenmanda kırılan rekorlar (Geçmiş ekranında gösterilir)
+    const records = personalRecords(withThis(data.workouts)).get(workout.id) ?? [];
+    onSaved?.(workout, records);
   };
 
   return (
@@ -238,9 +269,14 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
                   <Icon name="trash" />
                 </button>
               </div>
-              {last && (
-                <div className="prev">
-                  Önceki · {formatDate(last.date, { day: 'numeric', month: 'short' })}: {last.sets.map(setText).join(' · ')}
+              {(ex.name.trim() || last) && (
+                <div className="ex-meta">
+                  <GroupPicker name={ex.name} />
+                  {last && (
+                    <span className="prev">
+                      Önceki · {formatDate(last.date, { day: 'numeric', month: 'short' })}: {last.sets.map(setText).join(' · ')}
+                    </span>
+                  )}
                 </div>
               )}
               {ex.sets.length > 0 && (
@@ -250,9 +286,19 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
                   <div className="h">Tekrar</div>
                   <div className="h">RIR</div>
                   <div />
-                  {ex.sets.map((s, i) => (
+                  {ex.sets.map((s, i) => {
+                    const isActive = active?.exId === ex.id && active?.i === i;
+                    return (
                     <Fragment key={i}>
-                      <div className="no">{i + 1}</div>
+                      <button
+                        type="button"
+                        className={'no' + (isActive ? ' active' : '')}
+                        onClick={() => setActive(isActive ? null : { exId: ex.id, i })}
+                        aria-expanded={isActive}
+                        aria-label={`${i + 1}. set: hızlı giriş`}
+                      >
+                        {i + 1}
+                      </button>
                       <input
                         inputMode="decimal"
                         placeholder="kg"
@@ -279,8 +325,31 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
                       <button className="icon-btn" onClick={() => removeSet(ex.id, i)} aria-label={`${i + 1}. seti sil`}>
                         <Icon name="x" />
                       </button>
+                      {isActive && (
+                        <div className="stepper">
+                          <div className="step">
+                            <span>Kg</span>
+                            <button type="button" onClick={() => step(ex, i, 'kg', -kgStep)}>−{toInput(kgStep)}</button>
+                            <button type="button" onClick={() => step(ex, i, 'kg', kgStep)}>+{toInput(kgStep)}</button>
+                          </div>
+                          <div className="step">
+                            <span>Tekrar</span>
+                            <button type="button" onClick={() => step(ex, i, 'reps', -1)}>−1</button>
+                            <button type="button" onClick={() => step(ex, i, 'reps', 1)}>+1</button>
+                          </div>
+                          <div className="step rir">
+                            <span>RIR</span>
+                            {RIR_CHOICES.map((n) => (
+                              <button key={n} type="button" className={hasRir(s) && num(s.rir) === n ? 'on' : undefined} onClick={() => setRir(ex.id, i, n)}>
+                                {n}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </Fragment>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               <button className="add-set" onClick={() => addSet(ex.id)}>

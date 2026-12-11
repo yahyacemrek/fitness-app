@@ -63,3 +63,20 @@ export function layoutChart({ data, series, width, height, axes = true, minSpan 
 
   return { pad, bottom, x, y, lines, area, ticks, xLabels, index, digits: span >= 20 ? 0 : 1 };
 }
+
+/**
+ * Çubuk grafik geometrisi (haftalık kalori). values: sayı dizisi; goal: yatay hedef çizgisi.
+ * Ölçek: en büyük değer ya da hedefin %115'i, hangisi büyükse.
+ */
+export function layoutBars({ values, width, height, goal = 0, top = 18, bottom = 20, gap = 8 }) {
+  if (!values.length || width <= 0) return null;
+  const max = Math.max(...values, goal * 1.15, 1);
+  const ih = height - top - bottom;
+  const bw = (width - gap * (values.length - 1)) / values.length;
+  const y = (v) => top + ih - (v / max) * ih;
+  const bars = values.map((v, i) => {
+    const h = v > 0 ? Math.max(3, (v / max) * ih) : 0;
+    return { x: r1(i * (bw + gap)), w: r1(bw), y: r1(top + ih - h), h: r1(h), cx: r1(i * (bw + gap) + bw / 2) };
+  });
+  return { bars, base: top + ih, goalY: goal > 0 ? r1(y(goal)) : null };
+}
