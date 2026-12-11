@@ -1,29 +1,23 @@
 import { useRef, useState, useEffect } from 'react';
 import { useStore, defaultData } from '../store';
-import { today } from '../utils';
+import { Page } from '../components/ui';
+import Icon from '../components/Icon';
+import { today, fmt } from '../utils';
 
 export default function Settings() {
   const { data, replaceAll } = useStore();
   const fileRef = useRef(null);
 
   const [isPersisted, setIsPersisted] = useState(null);
-  const [storageEstimate, setStorageEstimate] = useState(null);
-  const [isSupported, setIsSupported] = useState(true);
+  const [usage, setUsage] = useState(null);
+  const supported = typeof navigator !== 'undefined' && !!navigator.storage?.persist;
 
-  // Depolama durumunu ve kotayı kontrol et
+  // Tarayıcı verileri kalıcı olarak mı saklıyor, ne kadar yer kullanılıyor
   const checkStorage = async () => {
-    if (!navigator.storage || !navigator.storage.persist) {
-      setIsSupported(false);
-      return;
-    }
+    if (!supported) return;
     try {
-      const persisted = await navigator.storage.persisted();
-      setIsPersisted(persisted);
-
-      if (navigator.storage.estimate) {
-        const est = await navigator.storage.estimate();
-        setStorageEstimate(est);
-      }
+      setIsPersisted(await navigator.storage.persisted());
+      if (navigator.storage.estimate) setUsage(await navigator.storage.estimate());
     } catch (err) {
       console.error('Depolama kontrolü hatası:', err);
     }
@@ -34,21 +28,11 @@ export default function Settings() {
   }, []);
 
   const requestPersistence = async () => {
-    if (!navigator.storage || !navigator.storage.persist) {
-      alert('Tarayıcınız Storage API kalıcı depolama özelliğini desteklemiyor.');
-      return;
-    }
     try {
       const granted = await navigator.storage.persist();
-      setIsPersisted(granted);
       await checkStorage();
-
-      if (granted) {
-        alert('Harika! Tarayıcınız FitTakip verilerini kalıcı depolama listesine aldı. Disk dolsa bile verileriniz otomatik silinmeyecek.');
-      } else {
-        alert(
-          'Tarayıcı henüz kalıcı depolama iznini onaylamadı.\n\nChrome/Edge: Siteyi telefonunuzun veya bilgisayarınızın "Ana Ekranına Ekle" (veya Yer İmlerine Ekle) yaptığınızda ve düzenli kullandığınızda izin otomatik olarak verilir.'
-        );
+      if (!granted) {
+        alert('Tarayıcı izni şimdilik vermedi. Uygulamayı ana ekrana ekleyip düzenli kullandığında genelde kendiliğinden verilir.');
       }
     } catch (err) {
       alert('İzin istenirken hata oluştu: ' + err.message);
@@ -75,7 +59,7 @@ export default function Settings() {
         if (typeof parsed !== 'object' || !parsed.program) throw new Error('Geçersiz dosya');
         if (confirm('Mevcut tüm verilerin yedekteki verilerle değiştirilecek. Devam edilsin mi?')) {
           replaceAll(parsed);
-          alert('Veriler içe aktarıldı.');
+          alert('Veriler yüklendi.');
         }
       } catch (err) {
         alert('Dosya okunamadı: ' + err.message);
@@ -92,87 +76,79 @@ export default function Settings() {
   };
 
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1>Ayarlar</h1>
-          <p>Verilerin bu tarayıcıda saklanır. Düzenli yedek almanı öneririm.</p>
-        </div>
-      </div>
-
-      <div className="grid grid-3" style={{ marginBottom: 16 }}>
-        <div className="stat"><div className="stat-label">Antrenman kaydı</div><div className="stat-value">{data.workouts.length}</div></div>
-        <div className="stat"><div className="stat-label">Kilo kaydı</div><div className="stat-value">{data.weights.length}</div></div>
-        <div className="stat"><div className="stat-label">Günlük beslenme kaydı</div><div className="stat-value">{Object.keys(data.dailyLogs).length}</div></div>
-      </div>
-
-      {/* Kalıcı Depolama Kartı */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2>🛡️ Kalıcı Depolama Güvenliği</h2>
-            <p className="small muted">Tarayıcının disk temizliği sırasında verilerini otomatik silmesini engelle.</p>
+    <Page title="Ayarlar" back="/">
+      <div className="stack">
+        <div className="grid3">
+          <div className="stat">
+            <div className="label">Antrenman</div>
+            <div className="value">{data.workouts.length}</div>
           </div>
-          {isSupported && (
-            isPersisted ? (
-              <span className="chip green" style={{ fontSize: '0.85rem', padding: '5px 12px' }}>
-                ✓ Kalıcı Mod Aktif (Korunuyor)
-              </span>
-            ) : (
-              <span className="chip" style={{ color: 'var(--yellow)', borderColor: 'rgba(250, 204, 21, 0.4)', background: 'rgba(250, 204, 21, 0.1)', fontSize: '0.85rem', padding: '5px 12px' }}>
-                ⚠️ Standart Mod (Geçici)
-              </span>
-            )
-          )}
+          <div className="stat">
+            <div className="label">Kilo kaydı</div>
+            <div className="value">{data.weights.length}</div>
+          </div>
+          <div className="stat">
+            <div className="label">Beslenme günü</div>
+            <div className="value">{Object.keys(data.dailyLogs).length}</div>
+          </div>
         </div>
 
-        <div className="stack" style={{ marginTop: 12 }}>
-          {isSupported ? (
-            <>
-              <div className="row">
-                {!isPersisted ? (
-                  <button className="btn btn-primary" onClick={requestPersistence}>
-                    🛡️ Kalıcı Depolama İzni İste
-                  </button>
-                ) : (
-                  <div className="small accent">
-                    Harika! Tarayıcınız FitTakip'i korumalı olarak işaretledi. Verileriniz disk temizliklerinde silinmez.
-                  </div>
-                )}
-                <button className="btn btn-sm" onClick={checkStorage}>Yenile</button>
-              </div>
-
-              {storageEstimate && (
-                <div className="small muted">
-                  Tarayıcı depolama alanı kullanımı: <b>{(storageEstimate.usage / 1024 / 1024).toFixed(2)} MB</b> / Toplam ayrılan kota: <b>{(storageEstimate.quota / 1024 / 1024).toFixed(0)} MB</b>
-                </div>
-              )}
-
-              <p className="small muted" style={{ margin: 0, lineHeight: 1.5 }}>
-                💡 <b>İpucu:</b> Chrome ve Edge gibi modern tarayıcılarda siteyi sık kullandığınızda veya telefonda/bilgisayarda <b>"Ana Ekrana Ekle" (Uygulama Olarak Yükle)</b> yaptığınızda tarayıcı bu koruma iznini otomatik olarak verir.
-              </p>
-            </>
-          ) : (
-            <p className="small muted">Kullandığınız tarayıcı Storage API kalıcı depolama özelliğini desteklemiyor.</p>
-          )}
-        </div>
-      </div>
-
-      <div className="card">
-        <h2 style={{ marginBottom: 6 }}>Yedekleme</h2>
-        <p className="small muted">Tüm verilerini JSON dosyası olarak indir veya daha önce aldığın bir yedeği geri yükle.</p>
-        <div className="row">
-          <button className="btn btn-primary" onClick={exportData}>⬇️ Dışa aktar (JSON)</button>
-          <button className="btn" onClick={() => fileRef.current?.click()}>⬆️ İçe aktar</button>
+        <div className="card">
+          <div className="card-title">
+            <span>Yedekleme</span>
+          </div>
+          <p className="small muted">Verilerin yalnızca bu cihazda, bu tarayıcıda duruyor. Ara sıra yedek al; telefon değiştirirken de bu dosyayla taşırsın.</p>
+          <div className="row mt">
+            <button className="btn primary grow" onClick={exportData}>
+              <Icon name="download" />
+              Yedek indir
+            </button>
+            <button className="btn grow" onClick={() => fileRef.current?.click()}>
+              <Icon name="upload" />
+              Yedekten yükle
+            </button>
+          </div>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importData} />
         </div>
-      </div>
 
-      <div className="card">
-        <h2 style={{ marginBottom: 6 }}>Tehlikeli Bölge</h2>
-        <p className="small muted">Tüm verileri kalıcı olarak siler.</p>
-        <button className="btn btn-danger" onClick={reset}>🗑 Tüm verileri sıfırla</button>
+        <div className="card">
+          <div className="card-title">
+            <span>Kalıcı depolama</span>
+            {supported && isPersisted !== null && (
+              <span className={'chip' + (isPersisted ? ' green' : ' orange')}>{isPersisted ? 'Korunuyor' : 'Geçici'}</span>
+            )}
+          </div>
+          {!supported ? (
+            <p className="small muted">Bu tarayıcı kalıcı depolama iznini desteklemiyor. Düzenli yedek almak en güvenli yol.</p>
+          ) : (
+            <>
+              <p className="small muted">
+                {isPersisted
+                  ? 'Tarayıcı verilerini korumaya aldı; disk dolsa bile otomatik silinmez.'
+                  : 'Tarayıcı yer açmak için verileri silebilir. İzin iste; uygulamayı ana ekrana eklemek de yardımcı olur.'}
+              </p>
+              {!isPersisted && (
+                <button className="btn soft block mt" onClick={requestPersistence}>
+                  <Icon name="shield" />
+                  Kalıcı depolama izni iste
+                </button>
+              )}
+              {usage && <div className="footnote">Kullanılan alan: {fmt(usage.usage / 1024 / 1024, 2)} MB</div>}
+            </>
+          )}
+        </div>
+
+        <div className="card">
+          <div className="card-title">
+            <span>Tüm verileri sil</span>
+          </div>
+          <p className="small muted">Antrenmanlar, kilolar ve programlar silinir. Geri alınamaz; önce yedek al.</p>
+          <button className="btn danger block mt" onClick={reset}>
+            <Icon name="trash" />
+            Verileri sıfırla
+          </button>
+        </div>
       </div>
-    </div>
+    </Page>
   );
 }

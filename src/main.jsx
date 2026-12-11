@@ -14,3 +14,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </StoreProvider>
   </React.StrictMode>
 );
+
+// Çevrimdışı açılış (public/sw.js). Yalnızca derlenmiş sürümde: geliştirirken önbellek eski kodu gösterir.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker kaydedilemedi:', err));
+  });
+}

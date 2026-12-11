@@ -1,42 +1,50 @@
-import { NavLink, Route, Routes, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { NavLink, Route, Routes, Navigate, useLocation } from 'react-router-dom';
+import Icon from './components/Icon';
 import Dashboard from './pages/Dashboard';
 import Workouts from './pages/Workouts';
 import Nutrition from './pages/Nutrition';
+import Weight from './pages/Weight';
 import Settings from './pages/Settings';
 
-const links = [
-  { to: '/', label: 'Özet', icon: '🏠', end: true },
-  { to: '/antrenman', label: 'Antrenman', icon: '🏋️' },
-  { to: '/beslenme', label: 'Beslenme & Kilo', icon: '🥗' },
-  { to: '/ayarlar', label: 'Ayarlar', icon: '⚙️' },
+const tabs = [
+  { to: '/', label: 'Bugün', icon: 'home', end: true },
+  { to: '/antrenman', label: 'Antrenman', icon: 'dumbbell' },
+  { to: '/beslenme', label: 'Beslenme', icon: 'food' },
+  { to: '/kilo', label: 'Kilo', icon: 'scale' },
 ];
+
+/** Sayfa değişince en üste dön (telefonda önceki sayfanın kaydırması kalmasın) */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  return null;
+}
 
 export default function App() {
   return (
-    <div className="layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-logo">💪</span>
-          <span>FitTakip</span>
-        </div>
+    <>
+      <ScrollToTop />
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/antrenman/*" element={<Workouts />} />
+        {/* Eski adres: kilo artık kendi sekmesinde */}
+        <Route path="/beslenme/kilo" element={<Navigate to="/kilo" replace />} />
+        <Route path="/beslenme/*" element={<Nutrition />} />
+        <Route path="/kilo" element={<Weight />} />
+        <Route path="/ayarlar" element={<Settings />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <div className="tabbar">
         <nav>
-          {links.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
-              <span className="nav-icon">{l.icon}</span>
-              <span className="nav-label">{l.label}</span>
+          {tabs.map((t) => (
+            <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : undefined)}>
+              <Icon name={t.icon} />
+              <span>{t.label}</span>
             </NavLink>
           ))}
         </nav>
-      </aside>
-      <main className="content">
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/antrenman/*" element={<Workouts />} />
-          <Route path="/beslenme/*" element={<Nutrition />} />
-          <Route path="/ayarlar" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-      </main>
-    </div>
+      </div>
+    </>
   );
 }

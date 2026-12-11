@@ -1,61 +1,125 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { uid, today, dayKeyOf, dayLabel, num, formatDate } from '../utils';
+import Icon from './Icon';
+import { uid, today, dayKeyOf, dayLabel, num, formatDate, textKey, setText, hasRir } from '../utils';
 
-const emptySet = (kg = '', reps = '') => ({ kg, reps });
+const DRAFT_KEY = 'fittakip-taslak';
+const emptySet = (kg = '', reps = '') => ({ kg, reps, rir: '' });
 
-/** Bir hareketin son kaydedilmiş setlerini bulur (kg önerisi için) */
+const readDraft = () => {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY));
+    return d && Array.isArray(d.exercises) ? d : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Bir hareketin son kaydedilmiş setleri (kg önerisi ve "Önceki" satırı için) */
 const lastSetsFor = (workouts, name, beforeDate) => {
-  const key = name.trim().toLowerCase();
+  const key = textKey(name);
   const sorted = [...workouts].filter((w) => w.date <= beforeDate).sort((a, b) => b.date.localeCompare(a.date));
   for (const w of sorted) {
-    const ex = w.exercises.find((e) => e.name.trim().toLowerCase() === key);
+    const ex = w.exercises.find((e) => textKey(e.name) === key);
     if (ex && ex.sets.length) return { date: w.date, sets: ex.sets };
   }
   return null;
 };
 
-export default function WorkoutEditor({ initial, onSaved, onCancel }) {
+/** Programdaki hedef tekrar "10" ise kutuya yazılır; "8-12" gibi aralıksa yalnızca soluk ipucu olur */
+const repsFromTarget = (target) => {
+  const t = String(target ?? '').trim();
+  return /^\d+$/.test(t) ? t : '';
+};
+
+/** Günün programından hareket listesi; kg son antrenmandan önerilir */
+const fromProgram = (planDay, workouts, date) =>
+  planDay.exercises
+    .filter((pe) => pe.name?.trim())
+    .map((pe) => {
+      const last = lastSetsFor(workouts, pe.name, date);
+      const count = Math.max(1, num(pe.sets) || 3);
+      return {
+        id: uid(),
+        name: pe.name.trim(),
+        target: String(pe.reps ?? '').trim(),
+        sets: Array.from({ length: count }, (_, i) => emptySet(last?.sets[i]?.kg ?? last?.sets.at(-1)?.kg ?? '', repsFromTarget(pe.reps))),
+      };
+    });
+
+/** Boş kutu boş kalır; dolu olan sayıya çevrilir ("62,5" → "62.5") */
+const clean = (v) => (String(v ?? '').trim() === '' ? '' : String(num(v)));
+
+/**
+ * Antrenman kaydı. Yeni kayıt yazılırken taslak bu cihazda otomatik saklanır:
+ * sekme değiştirmek ya da uygulamayı kapatmak girilenleri silmez.
+ */
+export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) {
   const { data, update } = useStore();
-  const [date, setDate] = useState(initial?.date ?? today());
-  const [title, setTitle] = useState(initial?.title ?? '');
-  const [note, setNote] = useState(initial?.note ?? '');
-  const [exercises, setExercises] = useState(
-    initial?.exercises ? structuredClone(initial.exercises) : []
-  );
+  const others = useMemo(() => data.workouts.filter((w) => w.id !== initial?.id), [data.workouts, initial?.id]);
+
+  const [start] = useState(() => {
+    if (initial) return { date: initial.date, title: initial.title ?? '', note: initial.note ?? '', exercises: structuredClone(initial.exercises) };
+    const draft = readDraft();
+    if (draft?.exercises.length) return draft;
+    const date = draft?.date ?? today();
+    const planDay = data.program[dayKeyOf(date)];
+    if (autoLoad && planDay.exercises.length)
+      return { date, title: planDay.name ?? '', note: '', exercises: fromProgram(planDay, data.workouts, date) };
+    return { date, title: draft?.title ?? '', note: draft?.note ?? '', exercises: [] };
+  });
+  const [date, setDate] = useState(start.date);
+  const [title, setTitle] = useState(start.title);
+  const [note, setNote] = useState(start.note);
+  const [exercises, setExercises] = useState(start.exercises);
+  const [focusId, setFocusId] = useState(null);
 
   const dayKey = dayKeyOf(date);
   const planDay = data.program[dayKey];
+  const hasContent = exercises.length > 0 || title.trim() !== '' || note.trim() !== '';
 
+  // Yeni kayıtta taslağı sakla
+  useEffect(() => {
+    if (initial) return;
+    if (hasContent) localStorage.setItem(DRAFT_KEY, JSON.stringify({ date, title, note, exercises }));
+    else localStorage.removeItem(DRAFT_KEY);
+  }, [initial, hasContent, date, title, note, exercises]);
+
+  // Yeni eklenen hareketi görünür yap
+  useEffect(() => {
+    if (!focusId) return;
+    const el = document.getElementById('ex-' + focusId);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.querySelector('input')?.focus({ preventScroll: true });
+  }, [focusId]);
+
+  // Hareket adı önerileri: aynı hareketin farklı yazımları tek satır (en son kullanılan yazım)
   const knownNames = useMemo(() => {
-    const s = new Set();
-    Object.values(data.program).forEach((d) => d.exercises.forEach((e) => e.name && s.add(e.name)));
-    data.workouts.forEach((w) => w.exercises.forEach((e) => e.name && s.add(e.name)));
-    return [...s].sort((a, b) => a.localeCompare(b, 'tr'));
+    const m = new Map();
+    const add = (name) => name?.trim() && m.set(textKey(name), name.trim());
+    Object.values(data.program).forEach((d) => d.exercises.forEach((e) => add(e.name)));
+    [...data.workouts].sort((a, b) => a.date.localeCompare(b.date)).forEach((w) => w.exercises.forEach((e) => add(e.name)));
+    return [...m.values()].sort((a, b) => a.localeCompare(b, 'tr'));
   }, [data]);
 
   const loadFromProgram = () => {
     if (!planDay.exercises.length) return;
     if (exercises.length && !confirm('Mevcut hareketler programla değiştirilsin mi?')) return;
     setTitle(planDay.name || title);
-    setExercises(
-      planDay.exercises.map((pe) => {
-        const last = lastSetsFor(data.workouts, pe.name, date);
-        const count = Math.max(1, num(pe.sets) || 3);
-        return {
-          id: uid(),
-          name: pe.name,
-          sets: Array.from({ length: count }, (_, i) =>
-            emptySet(last?.sets[i]?.kg ?? last?.sets.at(-1)?.kg ?? '', pe.reps ?? '')
-          ),
-        };
-      })
-    );
+    setExercises(fromProgram(planDay, others, date));
   };
 
   const setEx = (id, fn) => setExercises((xs) => xs.map((e) => (e.id === id ? fn(e) : e)));
-  const addExercise = () => setExercises((xs) => [...xs, { id: uid(), name: '', sets: [emptySet()] }]);
-  const removeExercise = (id) => setExercises((xs) => xs.filter((e) => e.id !== id));
+  const addExercise = () => {
+    const id = uid();
+    setExercises((xs) => [...xs, { id, name: '', sets: [emptySet()] }]);
+    setFocusId(id);
+  };
+  const removeExercise = (ex) => {
+    const filled = ex.sets.some((s) => String(s.kg).trim() || String(s.reps).trim());
+    if (filled && !confirm(`${ex.name || 'Bu hareket'} silinsin mi?`)) return;
+    setExercises((xs) => xs.filter((e) => e.id !== ex.id));
+  };
   const moveExercise = (idx, dir) =>
     setExercises((xs) => {
       const j = idx + dir;
@@ -74,110 +138,176 @@ export default function WorkoutEditor({ initial, onSaved, onCancel }) {
     setEx(id, (e) => ({ ...e, sets: e.sets.map((s, k) => (k === i ? { ...s, [field]: value } : s)) }));
   const removeSet = (id, i) => setEx(id, (e) => ({ ...e, sets: e.sets.filter((_, k) => k !== i) }));
 
+  const discard = () => {
+    if (!confirm('Girdiğin hareketler silinsin mi?')) return;
+    setTitle('');
+    setNote('');
+    setExercises([]);
+  };
+
   const save = () => {
     const cleaned = exercises
       .filter((e) => e.name.trim())
-      .map((e) => ({ ...e, name: e.name.trim(), sets: e.sets.filter((s) => s.kg !== '' || s.reps !== '') }));
+      .map((e) => ({
+        id: e.id,
+        name: e.name.trim(),
+        sets: e.sets
+          .filter((s) => clean(s.kg) !== '' || clean(s.reps) !== '')
+          .map((s) => ({ kg: clean(s.kg), reps: clean(s.reps), ...(hasRir(s) ? { rir: clean(s.rir) } : {}) })),
+      }))
+      .filter((e) => e.sets.length);
     if (!cleaned.length) {
-      alert('En az bir hareket ekle.');
+      alert('En az bir hareket için ağırlık veya tekrar gir.');
       return;
     }
     const workout = { id: initial?.id ?? uid(), date, title: title.trim(), note: note.trim(), exercises: cleaned };
     update((d) => ({
       workouts: initial?.id ? d.workouts.map((w) => (w.id === initial.id ? workout : w)) : [...d.workouts, workout],
     }));
+    if (!initial) localStorage.removeItem(DRAFT_KEY);
     onSaved?.(workout);
   };
 
   return (
-    <div className="stack">
-      <div className="card">
-        <div className="grid grid-3">
-          <label className="field">
-            Tarih
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <label className="field">
-            Antrenman adı
-            <input placeholder="ör. Push / Göğüs-Omuz" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </label>
-          <div className="field" style={{ justifyContent: 'flex-end', display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span className="small muted">
-              {dayLabel(dayKey)} programı: {planDay.exercises.length ? `${planDay.name || 'İsimsiz'} (${planDay.exercises.length} hareket)` : 'yok'}
-            </span>
-            <button className="btn" onClick={loadFromProgram} disabled={!planDay.exercises.length}>
-              📋 Programdan yükle
-            </button>
+    <>
+      <div className="stack">
+        {initial ? (
+          <div className="row between small">
+            <span className="muted">Kayıt düzenleniyor</span>
+            {onCancel && <button className="btn sm" onClick={onCancel}>Vazgeç</button>}
           </div>
+        ) : (
+          exercises.length > 0 && (
+            <div className="row between small">
+              <span className="faint">Taslak bu cihazda saklanıyor</span>
+              <button className="btn sm" onClick={discard}>Temizle</button>
+            </div>
+          )
+        )}
+
+        <div className="fields">
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Tarih" />
+          <input placeholder="Antrenman adı" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Antrenman adı" />
+        </div>
+
+        {exercises.length === 0 && (
+          <div className="card">
+            {planDay.exercises.length > 0 ? (
+              <>
+                <div className="eyebrow">{dayLabel(dayKey)} programı</div>
+                <h2>{planDay.name || 'Antrenman'}</h2>
+                <div className="muted small" style={{ marginTop: 2 }}>{planDay.exercises.length} hareket</div>
+                <button className="btn soft block mt" onClick={loadFromProgram}>
+                  <Icon name="clipboard" />
+                  Programdan yükle
+                </button>
+              </>
+            ) : (
+              <div className="empty">{dayLabel(dayKey)} için programda hareket yok. Alttaki "Hareket" düğmesiyle başla.</div>
+            )}
+          </div>
+        )}
+
+        <datalist id="exercise-names">
+          {knownNames.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+
+        {exercises.map((ex, idx) => {
+          const last = ex.name.trim() ? lastSetsFor(others, ex.name, date) : null;
+          return (
+            <div className="exercise" key={ex.id} id={'ex-' + ex.id}>
+              <div className="exercise-head">
+                <input
+                  list="exercise-names"
+                  placeholder="Hareket adı (ör. Bench Press)"
+                  value={ex.name}
+                  onChange={(e) => setEx(ex.id, (x) => ({ ...x, name: e.target.value }))}
+                  aria-label="Hareket adı"
+                />
+                <button className="icon-btn" onClick={() => moveExercise(idx, -1)} disabled={idx === 0} aria-label="Yukarı taşı">
+                  <Icon name="up" />
+                </button>
+                <button className="icon-btn" onClick={() => moveExercise(idx, 1)} disabled={idx === exercises.length - 1} aria-label="Aşağı taşı">
+                  <Icon name="down" />
+                </button>
+                <button className="icon-btn" onClick={() => removeExercise(ex)} aria-label="Hareketi sil">
+                  <Icon name="trash" />
+                </button>
+              </div>
+              {last && (
+                <div className="prev">
+                  Önceki · {formatDate(last.date, { day: 'numeric', month: 'short' })}: {last.sets.map(setText).join(' · ')}
+                </div>
+              )}
+              {ex.sets.length > 0 && (
+                <div className="sets">
+                  <div className="h">Set</div>
+                  <div className="h">Kg</div>
+                  <div className="h">Tekrar</div>
+                  <div className="h">RIR</div>
+                  <div />
+                  {ex.sets.map((s, i) => (
+                    <Fragment key={i}>
+                      <div className="no">{i + 1}</div>
+                      <input
+                        inputMode="decimal"
+                        placeholder="kg"
+                        value={s.kg}
+                        onChange={(e) => updateSet(ex.id, i, 'kg', e.target.value)}
+                        aria-label={`${i + 1}. set ağırlık`}
+                      />
+                      <input
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder={ex.target || 'tekrar'}
+                        value={s.reps}
+                        onChange={(e) => updateSet(ex.id, i, 'reps', e.target.value)}
+                        aria-label={`${i + 1}. set tekrar`}
+                      />
+                      <input
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="–"
+                        value={s.rir ?? ''}
+                        onChange={(e) => updateSet(ex.id, i, 'rir', e.target.value)}
+                        aria-label={`${i + 1}. set RIR (daha kaç tekrar yapılabilirdi)`}
+                      />
+                      <button className="icon-btn" onClick={() => removeSet(ex.id, i)} aria-label={`${i + 1}. seti sil`}>
+                        <Icon name="x" />
+                      </button>
+                    </Fragment>
+                  ))}
+                </div>
+              )}
+              <button className="add-set" onClick={() => addSet(ex.id)}>
+                + Set ekle
+              </button>
+            </div>
+          );
+        })}
+
+        {exercises.length > 0 && (
+          <div className="hint">RIR: Seti bitirdiğinde daha kaç tekrar yapabilirdin? 0 = son tekrardı, daha yapamazdım. Boş bırakabilirsin.</div>
+        )}
+
+        <textarea placeholder="Not (isteğe bağlı): enerji, ağrı, vs." value={note} onChange={(e) => setNote(e.target.value)} aria-label="Not" />
+
+        <div className="action-spacer" />
+      </div>
+
+      <div className="action-bar">
+        <div className="row">
+          <button className="btn" onClick={addExercise}>
+            <Icon name="plus" />
+            Hareket
+          </button>
+          <button className="btn primary grow" onClick={save}>
+            {initial ? 'Değişiklikleri kaydet' : 'Antrenmanı kaydet'}
+          </button>
         </div>
       </div>
-
-      <datalist id="exercise-names">
-        {knownNames.map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
-
-      {exercises.length === 0 && (
-        <div className="empty">Henüz hareket yok. "Programdan yükle" ile başla ya da hareket ekle.</div>
-      )}
-
-      {exercises.map((ex, idx) => {
-        const last = ex.name ? lastSetsFor(data.workouts.filter((w) => w.id !== initial?.id), ex.name, date) : null;
-        return (
-          <div className="exercise-card" key={ex.id}>
-            <div className="exercise-head">
-              <input
-                list="exercise-names"
-                placeholder="Hareket adı (ör. Bench Press)"
-                value={ex.name}
-                onChange={(e) => setEx(ex.id, (x) => ({ ...x, name: e.target.value }))}
-              />
-              <button className="btn btn-ghost btn-sm" onClick={() => moveExercise(idx, -1)} title="Yukarı">▲</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => moveExercise(idx, 1)} title="Aşağı">▼</button>
-              <button className="icon-btn" onClick={() => removeExercise(ex.id)} title="Hareketi sil">🗑</button>
-            </div>
-            {last && (
-              <div className="small muted" style={{ marginBottom: 8 }}>
-                Son ({formatDate(last.date, { day: 'numeric', month: 'short' })}):{' '}
-                {last.sets.map((s) => `${s.kg}kg×${s.reps}`).join(', ')}
-              </div>
-            )}
-            <div className="set-row set-head">
-              <span style={{ textAlign: 'center' }}>Set</span>
-              <span>Kg</span>
-              <span>Tekrar</span>
-              <span />
-            </div>
-            {ex.sets.map((s, i) => (
-              <div className="set-row" key={i}>
-                <span className="set-num">{i + 1}</span>
-                <input type="number" inputMode="decimal" step="0.5" min="0" placeholder="kg" value={s.kg} onChange={(e) => updateSet(ex.id, i, 'kg', e.target.value)} />
-                <input type="number" inputMode="numeric" min="0" placeholder="tekrar" value={s.reps} onChange={(e) => updateSet(ex.id, i, 'reps', e.target.value)} />
-                <button className="icon-btn" onClick={() => removeSet(ex.id, i)} title="Seti sil">✕</button>
-              </div>
-            ))}
-            <button className="btn btn-sm" onClick={() => addSet(ex.id)} style={{ marginTop: 4 }}>+ Set ekle</button>
-          </div>
-        );
-      })}
-
-      <div className="row">
-        <button className="btn" onClick={addExercise}>+ Hareket ekle</button>
-      </div>
-
-      <div className="card">
-        <label className="field">
-          Not
-          <textarea placeholder="Nasıl geçti? Enerji, ağrı, vs." value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
-      </div>
-
-      <div className="row">
-        <div className="spacer" />
-        {onCancel && <button className="btn" onClick={onCancel}>İptal</button>}
-        <button className="btn btn-primary" onClick={save}>💾 Antrenmanı kaydet</button>
-      </div>
-    </div>
+    </>
   );
 }

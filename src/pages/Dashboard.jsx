@@ -1,168 +1,198 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
 import { useStore, goalFor } from '../store';
-import { today, dayKeyOf, dayLabel, formatDate, formatShort, sumMacros, round1, workoutVolume, parseISODate } from '../utils';
+import { dayNutrition } from '../nutrition';
+import { Page, Bar } from '../components/ui';
+import Icon from '../components/Icon';
+import LineChart from '../components/LineChart';
+import { COLORS } from '../chart';
+import { DAYS, today, dayKeyOf, formatDate, formatShort, parseISODate, toISODate, addDays, num, fmt, signed } from '../utils';
+
+const RING = 2 * Math.PI * 52;
+const MACROS = [
+  ['protein', 'Protein'],
+  ['carb', 'Karbonhidrat'],
+  ['fat', 'Yağ'],
+];
 
 export default function Dashboard() {
   const { data } = useStore();
   const date = today();
-  const dayKey = dayKeyOf(date);
-  const plan = data.program[dayKey];
+  const plan = data.program[dayKeyOf(date)];
   const goal = goalFor(data.calorieGoals, date);
+  const { eaten } = dayNutrition(data, date);
 
-  const weights = useMemo(() => [...data.weights].sort((a, b) => a.date.localeCompare(b.date)), [data.weights]);
-  const lastWeight = weights.at(-1);
-  const recentWeights = weights.slice(-30).map((w) => ({ label: formatShort(w.date), kg: w.kg }));
-
-  const workouts = useMemo(() => [...data.workouts].sort((a, b) => b.date.localeCompare(a.date)), [data.workouts]);
-  const lastWorkout = workouts[0];
-  const doneToday = workouts.some((w) => w.date === date);
-
-  // Bu hafta (Pazartesi'den itibaren) yapılan antrenman sayısı
-  const monday = new Date();
-  monday.setHours(0, 0, 0, 0);
+  // Bu hafta (Pazartesi–Pazar). Yapılan gün: o gün antrenman kaydı var (bugüne kadar)
+  const workoutDays = useMemo(() => new Set(data.workouts.map((w) => w.date)), [data.workouts]);
+  const monday = parseISODate(date);
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-  const thisWeek = workouts.filter((w) => parseISODate(w.date) >= monday).length;
-  const plannedDays = Object.values(data.program).filter((d) => d.exercises.length).length;
+  const week = DAYS.map((d, i) => {
+    const day = new Date(monday);
+    day.setDate(monday.getDate() + i);
+    const iso = toISODate(day);
+    return { ...d, iso, isToday: iso === date, done: iso <= date && workoutDays.has(iso), planned: data.program[d.key].exercises.length > 0 };
+  });
+  const doneCount = week.filter((d) => d.done).length;
+  const plannedCount = week.filter((d) => d.planned).length;
+  const doneToday = workoutDays.has(date);
+  const totalSets = plan.exercises.reduce((t, e) => t + (num(e.sets) || 0), 0);
 
-  const meals = data.mealPlan[dayKey];
-  const log = data.dailyLogs[date] ?? { eaten: {}, extras: [] };
-  const eaten = sumMacros([...meals.flatMap((m) => m.items).filter((i) => log.eaten[i.id]), ...log.extras]);
-  const pct = goal?.kcal ? Math.min(100, (eaten.kcal / goal.kcal) * 100) : 0;
+  // Kalori halkası
+  const kcalGoal = num(goal?.kcal);
+  const over = kcalGoal > 0 && eaten.kcal > kcalGoal;
+  const pct = kcalGoal ? Math.min(1, eaten.kcal / kcalGoal) : 0;
+
+  // Kilo
+  const weights = useMemo(() => [...data.weights].sort((a, b) => a.date.localeCompare(b.date)), [data.weights]);
+  const last = weights.at(-1);
+  const weekAgo = last ? weights.filter((w) => w.date <= addDays(last.date, -7)).at(-1) : null;
+  const spark = weights.slice(-30).map((w) => ({ label: formatShort(w.date), kg: num(w.kg) }));
 
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1>Merhaba 👋</h1>
-          <p>{formatDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-        </div>
-        <Link to="/antrenman/kayit" className="btn btn-primary">➕ Antrenman Kaydet</Link>
-      </div>
-
-      <div className="grid grid-4" style={{ marginBottom: 16 }}>
-        <div className="stat">
-          <div className="stat-label">Güncel kilo</div>
-          <div className="stat-value">{lastWeight ? `${lastWeight.kg} kg` : '—'}</div>
-          <div className="stat-sub">{lastWeight ? formatDate(lastWeight.date, { day: 'numeric', month: 'long' }) : 'Kayıt yok'}</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Bugünkü kalori</div>
-          <div className="stat-value">{Math.round(eaten.kcal)} <span className="small muted">/ {goal?.kcal ?? '—'}</span></div>
-          <div className={'progress' + (goal?.kcal && eaten.kcal > goal.kcal ? ' over' : '')} style={{ marginTop: 10 }}><div style={{ width: `${pct}%` }} /></div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Bu hafta antrenman</div>
-          <div className="stat-value">{thisWeek} <span className="small muted">/ {plannedDays || '—'}</span></div>
-          <div className="stat-sub">Planlanan gün sayısına göre</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Toplam antrenman</div>
-          <div className="stat-value">{data.workouts.length}</div>
-          <div className="stat-sub">{lastWorkout ? `Son: ${formatDate(lastWorkout.date, { day: 'numeric', month: 'long' })}` : 'Henüz yok'}</div>
-        </div>
-      </div>
-
-      <div className="grid grid-2">
+    <Page
+      title="Bugün"
+      eyebrow={formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}
+      right={
+        <Link to="/ayarlar" className="icon-btn" aria-label="Ayarlar">
+          <Icon name="settings" />
+        </Link>
+      }
+    >
+      <div className="stack">
         <div className="card">
-          <div className="card-header">
-            <h2>Bugünün Antrenmanı <span className="muted small">({dayLabel(dayKey)})</span></h2>
-            {doneToday && <span className="chip green">✅ Tamamlandı</span>}
-          </div>
-          {plan.exercises.length === 0 ? (
-            <div className="empty">Bugün programda antrenman yok. <Link to="/antrenman/program" className="accent">Programı düzenle</Link></div>
+          {plannedCount === 0 ? (
+            <>
+              <div className="eyebrow">Antrenman</div>
+              <h2>Haftalık programın boş</h2>
+              <div className="muted small" style={{ marginTop: 2 }}>Programını yaz, her gün burada hazır gelsin.</div>
+              <div className="row mt">
+                <Link to="/antrenman/program" className="btn soft grow">Program yaz</Link>
+                <Link to="/antrenman/kayit" className="btn grow">Kaydet</Link>
+              </div>
+            </>
+          ) : plan.exercises.length > 0 ? (
+            <>
+              <div className="eyebrow">Bugünün antrenmanı</div>
+              <h2>{plan.name || 'Antrenman'}</h2>
+              <div className="muted small" style={{ marginTop: 2 }}>
+                {plan.exercises.length} hareket · {totalSets} set
+              </div>
+              {doneToday ? (
+                <div className="row mt">
+                  <span className="chip green"><Icon name="check" />Tamamlandı</span>
+                  <div className="grow" />
+                  <Link to="/antrenman/gecmis" className="link small">Kaydı gör</Link>
+                </div>
+              ) : (
+                <Link to="/antrenman/kayit?yukle=1" className="btn primary block mt">Antrenmana başla</Link>
+              )}
+            </>
           ) : (
             <>
-              <h3 style={{ marginBottom: 8 }}>{plan.name || 'Antrenman'}</h3>
-              <table>
-                <tbody>
-                  {plan.exercises.map((e) => (
-                    <tr key={e.id}><td>{e.name}</td><td className="muted" style={{ textAlign: 'right' }}>{e.sets} × {e.reps}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-              {!doneToday && <Link to="/antrenman/kayit" className="btn btn-primary" style={{ marginTop: 12 }}>Başla →</Link>}
+              <div className="eyebrow">Bugünün antrenmanı</div>
+              <h2>Dinlenme günü</h2>
+              <div className="row mt">
+                {doneToday ? (
+                  <span className="chip green"><Icon name="check" />Antrenman kaydedildi</span>
+                ) : (
+                  <Link to="/antrenman/kayit" className="btn sm">Yine de antrenman kaydet</Link>
+                )}
+              </div>
             </>
           )}
         </div>
 
         <div className="card">
-          <div className="card-header">
-            <h2>Kilo (son 30 kayıt)</h2>
-            <Link to="/beslenme/kilo" className="btn btn-sm">Kilo gir</Link>
+          <div className="card-title">
+            <span>Bu hafta</span>
+            <span className="muted num">{doneCount} / {plannedCount || '—'} gün</span>
           </div>
-          {recentWeights.length < 2 ? (
-            <div className="empty">Grafik için en az 2 kilo kaydı gir.</div>
-          ) : (
-            <div style={{ height: 200 }}>
-              <ResponsiveContainer>
-                <AreaChart data={recentWeights}>
-                  <defs>
-                    <linearGradient id="kg" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#4ade80" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#4ade80" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="label" stroke="#8b94a8" fontSize={11} />
-                  <YAxis domain={['dataMin - 1', 'dataMax + 1']} stroke="#8b94a8" fontSize={11} width={36} />
-                  <Tooltip contentStyle={{ background: '#181e2b', border: '1px solid #2a3245', borderRadius: 8 }} />
-                  <Area type="monotone" dataKey="kg" stroke="#4ade80" strokeWidth={2} fill="url(#kg)" />
-                </AreaChart>
-              </ResponsiveContainer>
+          <div className="week">
+            {week.map((d) => (
+              <div key={d.key} className={[d.done && 'done', d.planned && 'planned', d.isToday && 'today'].filter(Boolean).join(' ')}>
+                <div className="d">{d.short}</div>
+                <div className="dot">{d.done && <Icon name="check" />}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-title">
+            <span>Beslenme</span>
+            <Link to="/beslenme/gunluk" className="link">Aç</Link>
+          </div>
+          <div className="ring-wrap">
+            <div className={'ring' + (over ? ' over' : '')}>
+              <svg viewBox="0 0 120 120">
+                <circle className="track" cx="60" cy="60" r="52" />
+                {pct > 0 && <circle className="val" cx="60" cy="60" r="52" strokeDasharray={RING} strokeDashoffset={RING * (1 - pct)} />}
+              </svg>
+              <div className="center">
+                {kcalGoal ? (
+                  <>
+                    <b>{fmt(Math.abs(kcalGoal - eaten.kcal), 0)}</b>
+                    <span>{over ? 'kcal fazla' : 'kcal kaldı'}</span>
+                  </>
+                ) : (
+                  <>
+                    <b>{fmt(eaten.kcal, 0)}</b>
+                    <span>kcal</span>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="macros">
+              {MACROS.map(([k, label]) => (
+                <div className="macro" key={k}>
+                  <div className="row">
+                    <span>{label}</span>
+                    <span>
+                      {fmt(eaten[k], 0)}
+                      {num(goal?.[k]) ? ` / ${fmt(num(goal[k]), 0)}` : ''} g
+                    </span>
+                  </div>
+                  <Bar value={eaten[k]} max={num(goal?.[k])} />
+                </div>
+              ))}
+            </div>
+          </div>
+          {!kcalGoal && (
+            <div className="footnote">
+              Kalori hedefi yok. <Link to="/beslenme/hedef" className="link">Hedef belirle</Link>
             </div>
           )}
         </div>
 
         <div className="card">
-          <div className="card-header">
-            <h2>Bugünün Beslenmesi</h2>
-            <Link to="/beslenme/gunluk" className="btn btn-sm">Detay</Link>
+          <div className="card-title">
+            <span>Kilo</span>
+            <Link to="/kilo" className="link">Gir</Link>
           </div>
-          {meals.length === 0 ? (
-            <div className="empty">Bugün için beslenme programı yok. <Link to="/beslenme/program" className="accent">Program yaz</Link></div>
-          ) : (
-            meals.map((m) => {
-              const done = m.items.length > 0 && m.items.every((i) => log.eaten[i.id]);
-              return (
-                <div key={m.id} className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--border)' }}>
-                  <span>{done ? '✅' : '⬜'}</span>
-                  <b>{m.name || 'Öğün'}</b>
-                  <span className="small muted">{m.items.map((i) => i.name).filter(Boolean).join(', ')}</span>
-                  <div className="spacer" />
-                  <span className="small muted">{Math.round(sumMacros(m.items).kcal)} kcal</span>
+          {last ? (
+            <>
+              <div className="row between">
+                <div className="big">
+                  {fmt(num(last.kg))}
+                  <small>kg</small>
                 </div>
-              );
-            })
-          )}
-          <div className="macro-bar" style={{ marginTop: 12 }}>
-            <span>P <b>{round1(eaten.protein)}</b>{goal?.protein ? `/${goal.protein}` : ''}g</span>
-            <span>K <b>{round1(eaten.carb)}</b>{goal?.carb ? `/${goal.carb}` : ''}g</span>
-            <span>Y <b>{round1(eaten.fat)}</b>{goal?.fat ? `/${goal.fat}` : ''}g</span>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-header">
-            <h2>Son Antrenmanlar</h2>
-            <Link to="/antrenman/gecmis" className="btn btn-sm">Tümü</Link>
-          </div>
-          {workouts.length === 0 ? (
-            <div className="empty">Henüz antrenman kaydı yok.</div>
-          ) : (
-            workouts.slice(0, 5).map((w) => (
-              <div key={w.id} className="row" style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-                <div>
-                  <b>{w.title || 'Antrenman'}</b>
-                  <div className="small muted">{formatDate(w.date, { weekday: 'short', day: 'numeric', month: 'short' })} · {w.exercises.length} hareket</div>
-                </div>
-                <div className="spacer" />
-                <span className="chip green">{Math.round(workoutVolume(w)).toLocaleString('tr-TR')} kg</span>
+                {weekAgo ? (
+                  <span className="chip">{signed(num(last.kg) - num(weekAgo.kg))} kg · 7 gün</span>
+                ) : (
+                  <span className="small muted">{formatDate(last.date, { day: 'numeric', month: 'long' })}</span>
+                )}
               </div>
-            ))
+              {spark.length >= 2 && (
+                <div className="mt">
+                  <LineChart data={spark} series={[{ key: 'kg', name: 'Kilo', color: COLORS.green, area: true }]} height={64} axes={false} />
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="empty">Henüz kilo kaydı yok.</div>
           )}
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

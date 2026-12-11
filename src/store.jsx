@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { DAYS } from './utils';
+import { migrateDailyLogs } from './nutrition';
 
 const STORAGE_KEY = 'fittakip-data-v1';
 
@@ -17,14 +18,18 @@ export const defaultData = () => ({
   // Haftalık beslenme programı
   mealPlan: emptyDays(() => []), // [{id, name, items: [{id, name, kcal, protein, carb, fat}]}]
   // Günlük beslenme kaydı
-  dailyLogs: {}, // { 'YYYY-MM-DD': { eaten: {itemId: true}, extras: [...] } }
+  // eaten: işaretlendiği andaki değerlerin kopyası (bkz. nutrition.js)
+  dailyLogs: {}, // { 'YYYY-MM-DD': { eaten: {itemId: {name, meal, kcal, protein, carb, fat}}, extras: [...] } }
 });
+
+/** Kayıtlı veya içe aktarılan veriyi güncel biçime getirir */
+const normalize = (saved) => migrateDailyLogs({ ...defaultData(), ...saved });
 
 const load = () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultData();
-    return { ...defaultData(), ...JSON.parse(raw) };
+    return normalize(JSON.parse(raw));
   } catch {
     return defaultData();
   }
@@ -41,7 +46,7 @@ export function StoreProvider({ children }) {
 
   /** update(draft => newPartial) – fonksiyon mevcut veriyi alır, değişen alanları döndürür */
   const update = useCallback((fn) => setData((d) => ({ ...d, ...fn(d) })), []);
-  const replaceAll = useCallback((newData) => setData({ ...defaultData(), ...newData }), []);
+  const replaceAll = useCallback((newData) => setData(normalize(newData)), []);
 
   return <StoreContext.Provider value={{ data, update, replaceAll }}>{children}</StoreContext.Provider>;
 }
