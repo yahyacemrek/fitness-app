@@ -172,26 +172,26 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
     <>
       <div className="stack">
         {initial ? (
-          <div className="row between small">
+          <div className="row between small narrow">
             <span className="muted">Kayıt düzenleniyor</span>
             {onCancel && <button className="btn sm" onClick={onCancel}>Vazgeç</button>}
           </div>
         ) : (
           exercises.length > 0 && (
-            <div className="row between small">
+            <div className="row between small narrow">
               <span className="faint">Taslak bu cihazda saklanıyor</span>
               <button className="btn sm" onClick={discard}>Temizle</button>
             </div>
           )
         )}
 
-        <div className="fields">
+        <div className="fields narrow">
           <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Tarih" />
           <input placeholder="Antrenman adı" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Antrenman adı" />
         </div>
 
         {exercises.length === 0 && (
-          <div className="card">
+          <div className="card narrow">
             {planDay.exercises.length > 0 ? (
               <>
                 <div className="eyebrow">{dayLabel(dayKey)} programı</div>
@@ -214,6 +214,8 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
           ))}
         </datalist>
 
+        {exercises.length > 0 && (
+        <div className="card-grid">
         {exercises.map((ex, idx) => {
           const last = ex.name.trim() ? lastSetsFor(others, ex.name, date) : null;
           return (
@@ -287,12 +289,14 @@ export default function WorkoutEditor({ initial, autoLoad, onSaved, onCancel }) 
             </div>
           );
         })}
+        </div>
+        )}
 
         {exercises.length > 0 && (
           <div className="hint">RIR: Seti bitirdiğinde daha kaç tekrar yapabilirdin? 0 = son tekrardı, daha yapamazdım. Boş bırakabilirsin.</div>
         )}
 
-        <textarea placeholder="Not (isteğe bağlı): enerji, ağrı, vs." value={note} onChange={(e) => setNote(e.target.value)} aria-label="Not" />
+        <textarea className="narrow" placeholder="Not (isteğe bağlı): enerji, ağrı, vs." value={note} onChange={(e) => setNote(e.target.value)} aria-label="Not" />
 
         <div className="action-spacer" />
       </div>

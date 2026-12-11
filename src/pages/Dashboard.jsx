@@ -58,7 +58,8 @@ export default function Dashboard() {
         </Link>
       }
     >
-      <div className="stack">
+      <div className="split">
+        <div className="col">
         <div className="card">
           {plannedCount === 0 ? (
             <>
@@ -117,6 +118,9 @@ export default function Dashboard() {
           </div>
         </div>
 
+        </div>
+
+        <div className="col">
         <div className="card">
           <div className="card-title">
             <span>Beslenme</span>
@@ -191,6 +195,7 @@ export default function Dashboard() {
           ) : (
             <div className="empty">Henüz kilo kaydı yok.</div>
           )}
+        </div>
         </div>
       </div>
     </Page>

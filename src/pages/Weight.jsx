@@ -56,7 +56,9 @@ export default function Weight() {
 
   return (
     <Page title="Kilo">
-      <div className="stack">
+      {/* Bilgisayarda: solda giriş + özet + grafik, sağda kayıt listesi */}
+      <div className="split main-left">
+        <div className="col">
         <div className="card">
           <div className="fields3">
             <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} aria-label="Tarih" />
@@ -115,6 +117,9 @@ export default function Weight() {
           )}
         </div>
 
+        </div>
+
+        <div className="col">
         <div className="card">
           <div className="card-title">
             <span>Kayıtlar</span>
@@ -146,6 +151,7 @@ export default function Weight() {
               Tümünü göster ({list.length})
             </button>
           )}
+        </div>
         </div>
       </div>
     </Page>

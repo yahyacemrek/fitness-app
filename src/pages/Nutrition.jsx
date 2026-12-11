@@ -76,11 +76,11 @@ function FoodEditor({ items, onChange }) {
 }
 
 /** Kalori + makro özeti (Günlük ve Program) */
-function Summary({ m, goal, eyebrow }) {
+function Summary({ m, goal, eyebrow, className = '' }) {
   const kcalGoal = num(goal?.kcal);
   const over = kcalGoal > 0 && m.kcal > kcalGoal;
   return (
-    <div className="card">
+    <div className={('card ' + className).trim()}>
       {eyebrow && <div className="eyebrow">{eyebrow}</div>}
       <div className="row between" style={{ alignItems: 'flex-end' }}>
         <div className="big">
@@ -138,6 +138,7 @@ function DailyTab() {
 
   return (
     <div className="stack">
+      <div className="limit stack-sm">
       <div className="date-nav">
         <button className="icon-btn" onClick={() => setDate(addDays(date, -1))} aria-label="Önceki gün">
           <Icon name="left" />
@@ -156,9 +157,11 @@ function DailyTab() {
           Bugüne dön
         </button>
       )}
+      </div>
 
-      <Summary m={eaten} goal={goal} />
-
+      {/* Bilgisayarda: solda öğünler, sağda özet + program dışı. Telefonda özet en üstte. */}
+      <div className="split main-left">
+      <div className="col">
       <div className="card">
         {meals.length === 0 && orphans.length === 0 ? (
           <div className="empty">
@@ -213,12 +216,18 @@ function DailyTab() {
         )}
       </div>
 
+      </div>
+
+      <div className="col">
+      <Summary m={eaten} goal={goal} className="m-first" />
       <div className="card">
         <div className="card-title">
           <span>Program dışı</span>
           <span className="muted">{fmt(sumMacros(log.extras).kcal, 0)} kcal</span>
         </div>
         <FoodEditor items={log.extras} onChange={(extras) => setLog((l) => ({ ...l, extras }))} />
+      </div>
+      </div>
       </div>
     </div>
   );
@@ -274,9 +283,9 @@ function MealPlanTab() {
           return v ? fmt(v, 0) : '—';
         }}
       />
-      <div className="stack">
-        <Summary m={sumMacros(meals.flatMap((m) => m.items))} goal={goal} eyebrow={`${dayLabel(day)} programı`} />
-
+      {/* Bilgisayarda: solda öğün düzenleme, sağda özet ve ekleme. Telefonda özet en üstte. */}
+      <div className="split main-left">
+        <div className="col">
         <div className="card">
           {meals.length === 0 ? (
             <div className="empty">Henüz öğün yok. Aşağıdan ekle.</div>
@@ -301,6 +310,10 @@ function MealPlanTab() {
             ))
           )}
         </div>
+        </div>
+
+        <div className="col">
+        <Summary m={sumMacros(meals.flatMap((m) => m.items))} goal={goal} eyebrow={`${dayLabel(day)} programı`} className="m-first" />
         <datalist id="meal-presets">
           {MEAL_PRESETS.map((p) => (
             <option key={p} value={p} />
@@ -333,6 +346,7 @@ function MealPlanTab() {
           ))}
         </select>
         <p className="hint">Değişiklikler otomatik kaydedilir. Günlük sekmesinde yedikçe işaretlersin.</p>
+        </div>
       </div>
     </>
   );
@@ -372,7 +386,8 @@ function GoalTab() {
   const history = [...data.calorieGoals].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <div className="stack">
+    <div className="split">
+      <div className="col">
       <div className="card">
         <div className="eyebrow">Güncel hedef</div>
         {current ? (
@@ -433,6 +448,9 @@ function GoalTab() {
         <div className="footnote">Hedef seçtiğin tarihten itibaren geçerli olur; önceki günler eski hedefle değerlendirilir.</div>
       </div>
 
+      </div>
+
+      <div className="col">
       {history.length > 0 && (
         <div className="card">
           <div className="card-title">
@@ -455,6 +473,7 @@ function GoalTab() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

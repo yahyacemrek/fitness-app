@@ -35,7 +35,12 @@ export default function App() {
         <Route path="/ayarlar" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      {/* Telefonda alt çubuk; bilgisayarda (900px+) sol menü, marka ve Ayarlar bağlantısıyla */}
       <div className="tabbar">
+        <div className="brand">
+          <Icon name="dumbbell" />
+          FitTakip
+        </div>
         <nav>
           {tabs.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : undefined)}>
@@ -43,6 +48,10 @@ export default function App() {
               <span>{t.label}</span>
             </NavLink>
           ))}
+          <NavLink to="/ayarlar" className={({ isActive }) => 'side-only' + (isActive ? ' active' : '')}>
+            <Icon name="settings" />
+            <span>Ayarlar</span>
+          </NavLink>
         </nav>
       </div>
     </>

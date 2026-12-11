@@ -75,13 +75,15 @@ function HistoryTab() {
   return (
     <div className="stack">
       {data.workouts.length > 0 && (
-        <input type="search" placeholder="Ara: hareket veya antrenman adı" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Ara" />
+        <input className="limit" type="search" placeholder="Ara: hareket veya antrenman adı" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Ara" />
       )}
       {list.length === 0 && (
         <div className="card">
           <div className="empty">{query ? 'Aramaya uyan antrenman yok.' : 'Henüz antrenman kaydı yok.'}</div>
         </div>
       )}
+      {list.length > 0 && (
+      <div className="card-grid">
       {list.slice(0, limit).map((w) => {
         const open = openId === w.id;
         const totalSets = w.exercises.reduce((t, e) => t + e.sets.length, 0);
@@ -125,6 +127,8 @@ function HistoryTab() {
           </div>
         );
       })}
+      </div>
+      )}
       {list.length > limit && (
         <button className="add-set" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
           Daha fazla göster ({list.length - limit})
@@ -166,7 +170,7 @@ function ProgramTab() {
   return (
     <>
       <DayPills value={day} onChange={setDay} has={(k) => data.program[k].exercises.length > 0} />
-      <div className="stack">
+      <div className="stack narrow">
         <div className="card">
           <label className="field">
             {dayLabel(day)} antrenmanının adı
@@ -279,7 +283,7 @@ function ProgressTab() {
 
   return (
     <div className="stack">
-      <select value={key} onChange={(e) => setSelected(e.target.value)} aria-label="Hareket">
+      <select className="limit" value={key} onChange={(e) => setSelected(e.target.value)} aria-label="Hareket">
         {names.map((n) => (
           <option key={n.key} value={n.key}>
             {n.label}
@@ -302,6 +306,8 @@ function ProgressTab() {
         </div>
       </div>
 
+      <div className="split main-left">
+      <div className="col">
       <div className="card">
         <div className="card-title">
           <span>Gelişim</span>
@@ -322,7 +328,9 @@ function ProgressTab() {
         )}
         <div className="footnote">Tahmini 1RM (Epley formülü): RIR girdiğin setlerde, yapabileceğin tekrar sayısı (tekrar + RIR) kullanılır.</div>
       </div>
+      </div>
 
+      <div className="col">
       <div className="card">
         <div className="card-title">
           <span>Seanslar</span>
@@ -342,6 +350,8 @@ function ProgressTab() {
             </div>
           ))}
         </div>
+      </div>
+      </div>
       </div>
     </div>
   );

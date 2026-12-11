@@ -77,7 +77,8 @@ export default function Settings() {
 
   return (
     <Page title="Ayarlar" back="/">
-      <div className="stack">
+      <div className="split">
+        <div className="col">
         <div className="grid3">
           <div className="stat">
             <div className="label">Antrenman</div>
@@ -111,6 +112,9 @@ export default function Settings() {
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importData} />
         </div>
 
+        </div>
+
+        <div className="col">
         <div className="card">
           <div className="card-title">
             <span>Kalıcı depolama</span>
@@ -147,6 +151,7 @@ export default function Settings() {
             <Icon name="trash" />
             Verileri sıfırla
           </button>
+        </div>
         </div>
       </div>
     </Page>
